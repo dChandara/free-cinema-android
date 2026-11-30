@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090d16">
+<title>Free Cinema</title>
+<style>
+:root{color-scheme:dark;--bg:#090d16;--panel:#121a29;--muted:#9aa8bc;--accent:#57c7ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f7fb;font:15px system-ui,Arial}
+header{padding:22px 18px 14px;background:linear-gradient(130deg,#13243b,#090d16)}
+h1{margin:0;font-size:27px;letter-spacing:.4px}header p{margin:5px 0 0;color:var(--muted)}
+main{padding:16px;max-width:1000px;margin:auto}
+.search{display:flex;gap:8px;margin:8px 0 18px}
+input{min-width:0;flex:1;background:#111a29;border:1px solid #26364c;border-radius:12px;padding:13px;color:white;font-size:15px}
+button{background:var(--accent);color:#07111c;border:0;border-radius:11px;padding:12px 16px;font-weight:700}
+#status{color:var(--muted);font-size:13px;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid #223149;border-radius:13px;overflow:hidden;cursor:pointer}
+.poster{height:120px;background:linear-gradient(135deg,#1c3551,#172033);display:flex;align-items:center;justify-content:center;color:#a8dfff;font-size:34px}
+.card h3{font-size:14px;line-height:1.3;margin:10px 10px 4px}.card p{font-size:12px;color:var(--muted);margin:0 10px 10px}
+#player{display:none;margin:18px 0;background:#000;border-radius:14px;overflow:hidden}
+#player iframe{width:100%;height:min(58vw,520px);border:0}
+#details{padding:12px;background:var(--panel)}#details h2{margin:0 0 6px;font-size:18px}
+.small{color:var(--muted);font-size:12px;line-height:1.5}
+footer{padding:22px 16px;color:#7f8da3;font-size:12px;line-height:1.5}
+a{color:var(--accent)}
+</style></head>
+<body>
+<header><h1>FREE CINEMA</h1><p>Ad-free discovery of openly licensed and public-domain films</p></header>
+<main>
+<div class="search"><input id="q" placeholder="Search classic films…" autocomplete="off"><button id="search">Search</button></div>
+<div id="status">Loading film catalogue…</div>
+<div id="player"><iframe id="frame" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer"></iframe><div id="details"></div></div>
+<div id="results" class="grid"></div>
+</main>
+<footer>
+This app is an independent catalogue/player interface. Films are provided by the Internet Archive; availability and rights vary by title and country. Check the item’s rights statement and licence before public exhibition or redistribution. The app does not unlock subscriptions or bypass DRM. No advertising SDKs are included.
+</footer>
+<script>
+const $=s=>document.querySelector(s);
+const results=$("#results"), status=$("#status");
+function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function search(q=""){
+  status.textContent="Searching the Internet Archive…"; results.innerHTML="";
+  // Search for films whose Archive metadata declares a Creative Commons or public-domain licence.
+  const query = q.trim()
+    ? `mediatype:movies AND (licenseurl:creativecommons OR licenseurl:publicdomain) AND (title:(${q.replace(/[^\w\s-]/g," ").trim().replace(/\s+/g," AND ")}))`
+    : `mediatype:movies AND (licenseurl:creativecommons OR licenseurl:publicdomain)`;
+  const url="https://archive.org/advancedsearch.php?q="+encodeURIComponent(query)+
+    "&fl[]=identifier&fl[]=title&fl[]=year&fl[]=licenseurl&fl[]=description&rows=48&page=1&output=json";
+  try{
+    const r=await fetch(url); if(!r.ok) throw new Error("Catalogue request failed");
+    const j=await r.json(); const docs=j.response?.docs||[];
+    if(!docs.length){status.textContent="No matching catalogue entries. Try another title.";return;}
+    status.textContent=`${j.response.numFound.toLocaleString()} matching archive entries; showing up to ${docs.length}.`;
+    docs.forEach(d=>{
+      const el=document.createElement("article"); el.className="card";
+      el.innerHTML=`<div class="poster">▶</div><h3>${esc(d.title||d.identifier)}</h3><p>${esc(d.year||"Year unknown")}</p>`;
+      el.addEventListener("click",()=>play(d)); results.appendChild(el);
+    });
+  }catch(e){status.textContent="Could not load the catalogue. Check your internet connection and try again.";console.error(e);}
+}
+async function play(d){
+  $("#player").style.display="block";
+  $("#frame").src="https://archive.org/embed/"+encodeURIComponent(d.identifier);
+  const lic=d.licenseurl||"Licence not stated in search record";
+  $("#details").innerHTML=`<h2>${esc(d.title||d.identifier)}</h2><div class="small">${esc(d.year||"")} · Archive identifier: ${esc(d.identifier)}<br>Licence field: ${esc(lic)}<br><a href="https://archive.org/details/${encodeURIComponent(d.identifier)}" target="_blank" rel="noopener">Open original Archive item and verify rights</a></div>`;
+  window.scrollTo({top:$("#player").offsetTop-8,behavior:"smooth"});
+}
+$("#search").addEventListener("click",()=>search($("#q").value));
+$("#q").addEventListener("keydown",e=>{if(e.key==="Enter")search($("#q").value)});
+search();
+</script></body></html>
